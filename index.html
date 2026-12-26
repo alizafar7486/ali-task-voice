@@ -8,7 +8,7 @@
   <style>
     body {
       margin: 0;
-      padding: 30px 20px;
+      padding: 25px 20px;
       font-family: Arial, sans-serif;
       background: #f3f1e7;
       color: #244b36;
@@ -16,7 +16,7 @@
     }
     .panel {
       max-width: 420px;
-      margin: 30px auto;
+      margin: 25px auto;
       padding: 25px;
       background: white;
       border-radius: 16px;
@@ -33,13 +33,10 @@
       font-size: 17px;
       cursor: pointer;
     }
-    button:disabled {
-      opacity: 0.5;
-    }
     textarea {
       width: 100%;
       box-sizing: border-box;
-      min-height: 120px;
+      min-height: 100px;
       padding: 12px;
       font-size: 16px;
       border: 1px solid #bbb;
@@ -55,29 +52,69 @@
 <body>
   <div class="panel">
     <h2>Ali's Task Voice</h2>
-    <p>Tap below and speak your task.</p>
+    <p>Speak your instruction. It will be sent automatically.</p>
 
     <button id="start">Start listening</button>
 
     <textarea id="result"
-      placeholder="Your recognised words will appear here..."></textarea>
+      placeholder="Your recognised words will appear here..."
+      readonly></textarea>
 
-    <div id="status">Ready</div>
-
-    <button id="send" disabled>Send to Task Assistant</button>
+    <div id="status">Preparing microphone...</div>
   </div>
 
   <script>
     const startButton = document.getElementById("start");
-    const sendButton = document.getElementById("send");
     const resultBox = document.getElementById("result");
     const statusBox = document.getElementById("status");
 
     let recognition;
+    let alreadySent = false;
 
     const SpeechRecognition =
       window.SpeechRecognition ||
       window.webkitSpeechRecognition;
+
+    function sendAutomatically(message) {
+      if (alreadySent) return;
+
+      if (!window.opener || window.opener.closed) {
+        statusBox.textContent =
+          "Task Assistant connection not found. Please reopen using its Speak button.";
+        startButton.disabled = false;
+        return;
+      }
+
+      alreadySent = true;
+      statusBox.textContent =
+        "Sending your instruction to Task Assistant...";
+
+      window.opener.postMessage({
+        type: "ALI_TASK_VOICE",
+        text: message
+      }, "https://script.google.com");
+
+      setTimeout(function() {
+        window.close();
+      }, 800);
+    }
+
+    function startListening() {
+      if (!recognition) return;
+
+      alreadySent = false;
+      resultBox.value = "";
+      startButton.disabled = true;
+      statusBox.textContent = "Listening... Speak now.";
+
+      try {
+        recognition.start();
+      } catch (error) {
+        statusBox.textContent =
+          "Please try Start listening again. " + error.message;
+        startButton.disabled = false;
+      }
+    }
 
     if (!SpeechRecognition) {
       statusBox.textContent =
@@ -95,50 +132,38 @@
       };
 
       recognition.onresult = function(event) {
-        resultBox.value = event.results[0][0].transcript;
-        statusBox.textContent = "Speech captured successfully.";
-        sendButton.disabled = !resultBox.value.trim();
+        const message =
+          event.results[0][0].transcript.trim();
+
+        if (!message) return;
+
+        resultBox.value = message;
+        statusBox.textContent =
+          "Speech captured. Sending automatically...";
+
+        sendAutomatically(message);
       };
 
       recognition.onerror = function(event) {
-        statusBox.textContent = "Voice error: " + event.error;
-      };
-
-      recognition.onend = function() {
+        statusBox.textContent =
+          "Voice error: " + event.error +
+          ". You can try again.";
         startButton.disabled = false;
       };
 
-      startButton.addEventListener("click", function() {
-        resultBox.value = "";
-        sendButton.disabled = true;
-
-        try {
-          recognition.start();
-        } catch (error) {
-          statusBox.textContent = error.message;
+      recognition.onend = function() {
+        if (!alreadySent) {
           startButton.disabled = false;
         }
+      };
+
+      startButton.addEventListener("click", startListening);
+
+      // Try to start automatically when the popup opens.
+      window.addEventListener("load", function() {
+        setTimeout(startListening, 500);
       });
     }
-
-    sendButton.addEventListener("click", function() {
-      const message = resultBox.value.trim();
-
-      if (!message) return;
-
-      if (window.opener && !window.opener.closed) {
-        window.opener.postMessage({
-          type: "ALI_TASK_VOICE",
-          text: message
-        }, "*");
-
-        statusBox.textContent =
-          "Text sent. You can return to Task Assistant.";
-      } else {
-        statusBox.textContent =
-          "Task Assistant was not found. Open this page using its Speak button.";
-      }
-    });
   </script>
 </body>
 </html>
