@@ -1,0 +1,144 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ali's Task Voice</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 30px 20px;
+      font-family: Arial, sans-serif;
+      background: #f3f1e7;
+      color: #244b36;
+      text-align: center;
+    }
+    .panel {
+      max-width: 420px;
+      margin: 30px auto;
+      padding: 25px;
+      background: white;
+      border-radius: 16px;
+    }
+    button {
+      display: block;
+      width: 100%;
+      padding: 16px;
+      margin: 14px 0;
+      border: 0;
+      border-radius: 10px;
+      background: #244b36;
+      color: white;
+      font-size: 17px;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 120px;
+      padding: 12px;
+      font-size: 16px;
+      border: 1px solid #bbb;
+      border-radius: 8px;
+    }
+    #status {
+      margin: 18px 0;
+      color: #555;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <h2>Ali's Task Voice</h2>
+    <p>Tap below and speak your task.</p>
+
+    <button id="start">Start listening</button>
+
+    <textarea id="result"
+      placeholder="Your recognised words will appear here..."></textarea>
+
+    <div id="status">Ready</div>
+
+    <button id="send" disabled>Send to Task Assistant</button>
+  </div>
+
+  <script>
+    const startButton = document.getElementById("start");
+    const sendButton = document.getElementById("send");
+    const resultBox = document.getElementById("result");
+    const statusBox = document.getElementById("status");
+
+    let recognition;
+
+    const SpeechRecognition =
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      statusBox.textContent =
+        "Speech recognition is not supported by this browser.";
+      startButton.disabled = true;
+    } else {
+      recognition = new SpeechRecognition();
+      recognition.lang = "en-GB";
+      recognition.interimResults = false;
+      recognition.continuous = false;
+
+      recognition.onstart = function() {
+        statusBox.textContent = "Listening... Speak now.";
+        startButton.disabled = true;
+      };
+
+      recognition.onresult = function(event) {
+        resultBox.value = event.results[0][0].transcript;
+        statusBox.textContent = "Speech captured successfully.";
+        sendButton.disabled = !resultBox.value.trim();
+      };
+
+      recognition.onerror = function(event) {
+        statusBox.textContent = "Voice error: " + event.error;
+      };
+
+      recognition.onend = function() {
+        startButton.disabled = false;
+      };
+
+      startButton.addEventListener("click", function() {
+        resultBox.value = "";
+        sendButton.disabled = true;
+
+        try {
+          recognition.start();
+        } catch (error) {
+          statusBox.textContent = error.message;
+          startButton.disabled = false;
+        }
+      });
+    }
+
+    sendButton.addEventListener("click", function() {
+      const message = resultBox.value.trim();
+
+      if (!message) return;
+
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage({
+          type: "ALI_TASK_VOICE",
+          text: message
+        }, "*");
+
+        statusBox.textContent =
+          "Text sent. You can return to Task Assistant.";
+      } else {
+        statusBox.textContent =
+          "Task Assistant was not found. Open this page using its Speak button.";
+      }
+    });
+  </script>
+</body>
+</html>
